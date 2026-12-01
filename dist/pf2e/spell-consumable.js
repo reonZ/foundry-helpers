@@ -1,14 +1,12 @@
 import { ErrorPF2e, MAGIC_TRADITIONS, objectHasKey, setHasElement } from ".";
-import { R, SYSTEM } from "..";
-const CANTRIP_DECK_UUID = SYSTEM.itemUuid("Compendium.pf2e.equipment-srd.Item.tLa4bewBhyqzi6Ow", "Compendium.pf2e-anachronism.equipment.Item.tLa4bewBhyqzi6Ow");
+import { R } from "..";
 /**
  * slightly modified version of
- * https://github.com/reonZ/pf2e/blob/6e5481af7bb1e1b9d28d35fb3ad324511c5170d1/src/module/item/consumable/spell-consumables.ts#L21
+ * https://github.com/foundryvtt/pf2e/blob/42040d8b7850e7a99389887e2e0d8ae166b08815/src/module/item/consumable/spell-consumables.ts#L22
  */
 async function createConsumableFromSpell(spell, { type, heightenedLevel: rank = spell.baseRank, mystified = false, itemImg, itemName, temp, }) {
     const data = objectHasKey(CONFIG.PF2E.spellcastingItems, type) ? CONFIG.PF2E.spellcastingItems[type] : null;
-    const uuids = data?.compendiumUuids ?? [];
-    const uuid = uuids?.[rank] ?? (type === "cantripDeck5" ? CANTRIP_DECK_UUID() : null);
+    const uuid = data?.compendiumUuids[rank] ?? null;
     const consumable = uuid ? await fromUuid(uuid) : null;
     if (!consumable?.isOfType("consumable")) {
         throw ErrorPF2e("Failed to retrieve consumable item");
@@ -21,23 +19,23 @@ async function createConsumableFromSpell(spell, { type, heightenedLevel: rank = 
         traits.value.splice(traits.value.indexOf("magical"), 1);
     }
     traits.value.sort();
-    const nameTemplate = type === "cantripDeck5" ? "PF2E.Item.Physical.FromSpell.CantripDeck5" : data?.nameTemplate;
     consumableSource.name =
-        nameTemplate && !itemName
-            ? game.i18n.format(nameTemplate, { name: spell.name, level: rank })
+        data?.nameTemplate && !itemName
+            ? game.i18n.format(data.nameTemplate, { name: spell.name, level: rank })
             : `${itemName ?? type} of ${spell.name} (Rank ${rank})`;
     const description = consumableSource.system.description.value;
     consumableSource.system.description.value = (() => {
         const paragraphElement = document.createElement("p");
-        paragraphElement.append(spell.sourceId ? `@UUID[${spell.sourceId}]{${spell.name}}` : spell.description);
+        const linkUuid = spell.parent ? spell.sourceId : spell.uuid;
+        paragraphElement.append(linkUuid ? `@UUID[${linkUuid}]{${spell.name}}` : spell.description);
         const containerElement = document.createElement("div");
         const hrElement = document.createElement("hr");
         containerElement.append(paragraphElement, hrElement);
         hrElement.insertAdjacentHTML("afterend", description);
         return containerElement.innerHTML;
     })();
-    // Cantrip deck casts at level 1
-    if (type !== "cantripDeck5") {
+    // Cantrip-only categories (e.g. cantrip deck) aren't single-spell consumables — skip embedding.
+    if (!data?.cantripsOnly) {
         consumableSource.system.spell = foundry.utils.mergeObject(spell._source, { _id: foundry.utils.randomID(), system: { location: { value: null, heightenedLevel: rank } } }, { inplace: false });
     }
     if (mystified) {
